@@ -1,0 +1,24 @@
+# Xcode
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserstate
+*.xcbkptlist
+DerivedData/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Build output
+build/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode project user settings (keep scheme definitions, ignore personal settings)
+MDPreview.xcodeproj/project.xcworkspace/
+MDPreview.xcodeproj/xcuserdata/
