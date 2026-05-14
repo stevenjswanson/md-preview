@@ -6,7 +6,7 @@
 ![Swift](https://img.shields.io/badge/Swift-5.0-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **AI-generated:** This project was built with [Claude Code](https://claude.ai/claude-code) (Anthropic's AI coding assistant). All Swift source files, the embedded JavaScript Markdown parser, CSS, and Xcode project configuration were written by AI through an interactive session with iterative debugging.
+> **#vibecoding** — This project was built with [Claude Code](https://claude.ai/claude-code) (Anthropic's AI coding assistant). All Swift source files, the embedded JavaScript Markdown parser, CSS, Xcode project configuration, and this documentation were written by AI and have not been independently reviewed or tested. Things may be wrong. That said, I'll do my best to respond to bug reports and questions — feel free to [open an issue](https://github.com/stevenjswanson/md-preview/issues).
 
 ---
 
