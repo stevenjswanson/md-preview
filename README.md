@@ -1,24 +1,100 @@
 # MD Preview
 
-A macOS Quick Look plugin that renders Markdown files (`.md`, `.markdown`) as formatted HTML directly in Finder's preview pane. Press Space on any Markdown file and see it rendered — headings, tables, task lists, code blocks, and more — instead of raw text.
+**Quick Look for Markdown files on macOS.** Press Space on any `.md` or `.markdown` file in Finder and see it rendered as formatted HTML — headings, tables, task lists, code blocks, images, and more — instead of raw text.
 
-> **Note:** This project was generated with [Claude Code](https://claude.ai/claude-code) (Anthropic's AI coding assistant) through an interactive session. The implementation plan, all Swift source files, the JavaScript markdown parser, CSS, and Xcode project configuration were written by AI with iterative debugging guidance from the developer.
+![macOS](https://img.shields.io/badge/macOS-12.0%2B-blue)
+![Swift](https://img.shields.io/badge/Swift-5.0-orange)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+> **AI-generated:** This project was built with [Claude Code](https://claude.ai/claude-code) (Anthropic's AI coding assistant). All Swift source files, the embedded JavaScript Markdown parser, CSS, and Xcode project configuration were written by AI through an interactive session with iterative debugging.
+
+---
+
+## Installation
+
+### Option A — Download pre-built app *(recommended)*
+
+1. Go to the [**Releases**](https://github.com/stevenjswanson/md-preview/releases) page and download the latest `MDPreview.zip`
+2. Unzip and drag **MDPreview.app** into your `/Applications` folder
+3. Open the app once (right-click → Open if Gatekeeper blocks it)
+4. Run in Terminal:
+   ```bash
+   pluginkit -a /Applications/MDPreview.app/Contents/PlugIns/MDPreviewExtension.appex
+   pluginkit -a /Applications/MDPreview.app/Contents/PlugIns/MDThumbnailExtension.appex
+   qlmanage -r && qlmanage -r cache
+   killall Finder
+   ```
+5. Select a `.md` file in Finder and press **Space** — you should see formatted Markdown
+
+### Option B — Build from source
+
+See [**Building with Xcode**](#building-with-xcode) below.
+
+---
+
+### Uninstalling
+
+```bash
+pluginkit -r /Applications/MDPreview.app/Contents/PlugIns/MDPreviewExtension.appex
+pluginkit -r /Applications/MDPreview.app/Contents/PlugIns/MDThumbnailExtension.appex
+rm -rf /Applications/MDPreview.app
+qlmanage -r && qlmanage -r cache
+killall Finder
+```
+
+---
+
+### Troubleshooting
+
+**Preview still shows raw text after installing**
+Another app (commonly TeXShop, Typora, or BBEdit) has claimed the `.md` file type. Force-register MDPreview:
+```bash
+/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister -f /Applications/MDPreview.app
+killall Finder
+```
+If that doesn't work, right-click any `.md` file → Get Info → Open With → select **MDPreview** → click **Change All**.
+
+**Preview window is blank**
+The extension registered but isn't responding. Re-run the `pluginkit -a` commands, then:
+```bash
+qlmanage -r && qlmanage -r cache
+```
+
+**Extension doesn't appear in `pluginkit -m -p com.apple.quicklook.preview`**
+The app must be in `/Applications` (not Downloads or Desktop). Confirm the path and re-run `pluginkit -a`.
+
+**Nothing changed after a rebuild**
+Quick Look caches extension bundles aggressively. After copying a new build to `/Applications`, always run `qlmanage -r && qlmanage -r cache && killall Finder`.
+
+---
+
+## What it supports
+
+| Feature | Supported |
+|---|---|
+| ATX and Setext headings | ✅ |
+| Bold, italic, strikethrough | ✅ |
+| Inline and fenced code blocks | ✅ |
+| Syntax class on code blocks | ✅ |
+| GFM tables | ✅ |
+| Task lists `- [x]` | ✅ |
+| Blockquotes (nested) | ✅ |
+| Ordered and unordered lists (nested) | ✅ |
+| Images (relative paths resolved) | ✅ |
+| Links | ✅ |
+| YAML / TOML front matter (stripped) | ✅ |
+| Inline math `$...$` | ✅ |
+| Math blocks `$$...$$` | ✅ |
+| Light / dark mode | ✅ |
+| Finder thumbnail | ✅ |
 
 ---
 
 ## Why it exists
 
-macOS has no built-in Quick Look support for Markdown. Most third-party solutions are abandoned or require manual `.qlgenerator` installation. This plugin uses Apple's modern App Extension architecture so it installs like any other app and survives macOS upgrades cleanly.
+macOS has no built-in Quick Look support for Markdown. Most third-party alternatives use the legacy `.qlgenerator` format (which is brittle across macOS upgrades) or are abandoned. This plugin uses Apple's modern **App Extension** architecture — it installs like a normal app and survives OS updates.
 
-A secondary motivation was TeXShop (and similar apps) claiming the `.md` UTI, which prevents any preview from rendering. This plugin exports the `net.daringfireball.markdown` UTI directly so it wins the registration race.
-
----
-
-## What it does
-
-- **Quick Look preview** — Press Space on a `.md` file in Finder to see fully rendered Markdown
-- **Finder thumbnails** — `.md` files show a styled card thumbnail with the document title and a body excerpt instead of a generic text icon
-- **Supports**: CommonMark, GitHub Flavored Markdown (GFM tables, task lists, strikethrough), YAML/TOML front matter stripping, fenced and indented code blocks, blockquotes, nested lists, inline math (`$...$`, `$$...$$`), relative image paths
+A secondary problem: apps like TeXShop silently claim the `.md` UTI, causing macOS to fall back to a synthetic `com.unknown.md` type that no Quick Look plugin matches. This plugin exports the `net.daringfireball.markdown` UTI directly, which fixes the association system-wide.
 
 ---
 
@@ -27,23 +103,21 @@ A secondary motivation was TeXShop (and similar apps) claiming the `.md` UTI, wh
 The project contains three targets bundled inside a single macOS app:
 
 ### `MDPreview.app` — Host app
-Required by macOS's App Extension model. Contains a minimal SwiftUI window with installation instructions. The app itself does nothing — it exists so the system has something to register the extensions against.
+Required by macOS's App Extension model. Contains a minimal SwiftUI window with installation instructions. Its only real job is to carry the extensions and export the Markdown UTI via `UTExportedTypeDeclarations` in its `Info.plist`.
 
 ### `MDPreviewExtension.appex` — Quick Look Preview Extension
-Implements `QLPreviewingController` via the modern `com.apple.quicklook.preview` extension point with `QLIsDataBasedPreview = true`. When the system requests a preview:
+Uses `QLPreviewingController` via the modern `com.apple.quicklook.preview` extension point with `QLIsDataBasedPreview = true`.
 
-1. Swift reads the file (UTF-8, with latin-1 fallback)
-2. The content is JSON-encoded for safe embedding in JavaScript
-3. An HTML page is assembled with an **embedded, self-contained JavaScript Markdown parser** (~250 lines, no external dependencies) and GitHub-inspired CSS
-4. A `QLPreviewReply` carrying the HTML data is returned to the system, which renders it in its own WebView
+When the system requests a preview:
+1. Swift reads the file (UTF-8 with latin-1 fallback)
+2. Content is JSON-encoded for safe embedding in JavaScript
+3. An HTML page is built with an **embedded, self-contained ~250-line JavaScript Markdown parser** (no external dependencies) and GitHub-inspired CSS
+4. A `QLPreviewReply` carrying the raw HTML is returned — the system renders it in its own WebView
 
-The JavaScript parser handles the full GFM feature set in a single-pass line-by-line approach for block elements and regex for inline elements. CSS supports automatic light/dark mode via `prefers-color-scheme`.
+CSS responds to `prefers-color-scheme` automatically, so the preview matches the user's light/dark mode setting.
 
 ### `MDThumbnailExtension.appex` — Quick Look Thumbnail Extension
-Implements `QLThumbnailProvider` via `com.apple.quicklook.thumbnail`. Reads the file, strips markup, extracts the first heading as a title, and draws a styled card using `NSAttributedString` and Core Graphics — no web rendering needed.
-
-### UTI registration
-The host app uses `UTExportedTypeDeclarations` (not `UTImportedTypeDeclarations`) to claim ownership of `net.daringfireball.markdown` and `public.markdown`, which causes macOS to resolve `.md` files to a known UTI rather than the synthetic `com.unknown.md` fallback.
+Uses `QLThumbnailProvider` via `com.apple.quicklook.thumbnail`. Reads the file, strips markup, extracts the first heading as a title, and draws a styled card with `NSAttributedString` and Core Graphics. Dark/light mode detected via `UserDefaults`.
 
 ---
 
@@ -52,61 +126,48 @@ The host app uses `UTExportedTypeDeclarations` (not `UTImportedTypeDeclarations`
 ### Requirements
 - macOS 12.0 or later
 - Xcode 14 or later
-- An Apple Developer account (free tier works for local development; paid required for notarization)
+- An Apple Developer account (free tier is fine for local use; paid account required for notarization/distribution)
 
 ### Steps
 
-1. **Clone the repo**
-   ```bash
-   git clone https://github.com/stevenjswanson/md-preview.git
-   cd md-preview
-   ```
+**1. Clone**
+```bash
+git clone https://github.com/stevenjswanson/md-preview.git
+cd md-preview
+open "MDPreview.xcodeproj"
+```
 
-2. **Open in Xcode**
-   ```bash
-   open "MDPreview.xcodeproj"
-   ```
+**2. Set your Development Team**
 
-3. **Set your Development Team**
-   - Select the `MDPreview` project in the navigator
-   - For each of the three targets (`MDPreview`, `MDPreviewExtension`, `MDThumbnailExtension`), go to **Signing & Capabilities** and select your team
+In Xcode, select the `MDPreview` project in the navigator. For each of the three targets — `MDPreview`, `MDPreviewExtension`, `MDThumbnailExtension` — go to **Signing & Capabilities** and choose your team from the dropdown.
 
-4. **Build**
-   - Select the **MDPreview** scheme
-   - Press `⌘B` (or Product → Build)
-   - All three targets build together; the extensions are automatically embedded in the app bundle
+**3. Build**
+```
+⌘B  (Product → Build)
+```
+All three targets build together. The extensions are automatically embedded into `MDPreview.app`.
 
-5. **Install**
-   ```bash
-   # Copy to Applications
-   cp -R ~/Library/Developer/Xcode/DerivedData/MDPreview-*/Build/Products/Debug/MDPreview.app /Applications/
+**4. Install**
+```bash
+# Find your DerivedData path (shown in Xcode → Preferences → Locations)
+cp -R ~/Library/Developer/Xcode/DerivedData/MDPreview-*/Build/Products/Debug/MDPreview.app /Applications/
 
-   # Register the extensions
-   pluginkit -a /Applications/MDPreview.app/Contents/PlugIns/MDPreviewExtension.appex
-   pluginkit -a /Applications/MDPreview.app/Contents/PlugIns/MDThumbnailExtension.appex
+pluginkit -a /Applications/MDPreview.app/Contents/PlugIns/MDPreviewExtension.appex
+pluginkit -a /Applications/MDPreview.app/Contents/PlugIns/MDThumbnailExtension.appex
 
-   # Register UTI with Launch Services
-   /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister -f /Applications/MDPreview.app
+/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister -f /Applications/MDPreview.app
 
-   # Reset Quick Look daemon and Finder
-   qlmanage -r && qlmanage -r cache
-   killall Finder
-   ```
+qlmanage -r && qlmanage -r cache
+killall Finder
+```
 
-6. **Verify**
-   ```bash
-   pluginkit -m -p com.apple.quicklook.preview
-   # Should show: com.mdpreview.app.preview
-   ```
+**5. Verify**
+```bash
+pluginkit -m -p com.apple.quicklook.preview | grep mdpreview
+# Expected: com.mdpreview.app.preview
+```
 
-### Troubleshooting
-
-| Symptom | Fix |
-|---|---|
-| Preview shows raw text | Another app (e.g. TeXShop) owns the `.md` UTI. Run the `lsregister -f` command above after installing, then restart Finder. |
-| Preview window is blank | Extension not registered. Run the `pluginkit -a` commands above. |
-| Extension missing from `pluginkit -m` | App may still be in DerivedData. Ensure the `cp -R` step completed and re-run `pluginkit -a`. |
-| Changes after rebuild don't appear | Re-run the full install sequence; Quick Look aggressively caches extension bundles. |
+> **Tip:** After every rebuild, repeat the `cp -R`, `pluginkit -a`, and `qlmanage -r` steps to update the installed copy.
 
 ---
 
@@ -114,15 +175,21 @@ The host app uses `UTExportedTypeDeclarations` (not `UTImportedTypeDeclarations`
 
 ```
 MDPreview.xcodeproj/
-MDPreview/                        Host app (SwiftUI)
-│  ├── MDPreviewApp.swift
-│  ├── ContentView.swift
-│  ├── Info.plist                 UTExportedTypeDeclarations for .md UTIs
-│  └── MDPreview.entitlements
-MDPreviewExtension/               Quick Look preview extension
-│  ├── PreviewViewController.swift  QLPreviewProvider + markdown→HTML pipeline
-│  └── Info.plist                 com.apple.quicklook.preview, QLIsDataBasedPreview=true
-MDThumbnailExtension/             Quick Look thumbnail extension
-│  ├── ThumbnailProvider.swift    QLThumbnailProvider + Core Graphics drawing
-│  └── Info.plist                 com.apple.quicklook.thumbnail
+MDPreview/                         Host app (SwiftUI)
+├── MDPreviewApp.swift
+├── ContentView.swift
+├── Info.plist                     UTExportedTypeDeclarations for .md UTIs
+└── MDPreview.entitlements
+MDPreviewExtension/                Quick Look preview extension
+├── PreviewViewController.swift    QLPreviewProvider + Markdown→HTML pipeline
+└── Info.plist                     com.apple.quicklook.preview
+MDThumbnailExtension/              Quick Look thumbnail extension
+├── ThumbnailProvider.swift        QLThumbnailProvider + Core Graphics drawing
+└── Info.plist                     com.apple.quicklook.thumbnail
 ```
+
+---
+
+## License
+
+MIT — do whatever you want with it.
